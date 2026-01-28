@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2c3e50">
+    <title>Auto Manager PWA</title>
+    
+    <link rel="manifest" href="data:application/manifest+json,{'name':'AutoManager','short_name':'Auto','start_url':'.','display':'standalone','background_color':'#f0f2f5','theme_color':'#2c3e50','icons':[{'src':'https://cdn-icons-png.flaticon.com/512/2330/2330453.png','sizes':'512x512','type':'image/png'}]}">
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --bg: #f0f2f5; --card: #ffffff; --primary: #2c3e50; --accent: #3498db; --danger: #e74c3c; --success: #2ecc71; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--primary); margin: 0; padding: 10px; padding-bottom: 50px; }
+        .container { max-width: 1000px; margin: auto; display: grid; grid-template-columns: 1fr; gap: 15px; }
+        @media (min-width: 768px) { .container { grid-template-columns: 350px 1fr; } }
+        
+        .card { background: var(--card); padding: 15px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .full-width { grid-column: 1 / -1; }
+        
+        h2 { margin: 0 0 10px 0; font-size: 1.2em; display: flex; align-items: center; gap: 8px; }
+        .form-group { margin-bottom: 10px; }
+        label { display: block; font-size: 0.8em; font-weight: bold; margin-bottom: 4px; color: #666; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        
+        .btn { background: var(--accent); color: white; border: none; padding: 14px; border-radius: 8px; cursor: pointer; width: 100%; font-weight: bold; font-size: 1em; transition: 0.2s; }
+        .btn:active { transform: scale(0.98); }
+        .btn-export { background: var(--success); margin-top: 10px; }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .stat-card { background: #fff; padding: 12px; border-radius: 10px; text-align: center; border-bottom: 3px solid var(--accent); }
+        .stat-val { font-size: 1.1em; font-weight: bold; display: block; }
+        .stat-label { font-size: 0.7em; color: #888; text-transform: uppercase; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        th { text-align: left; padding: 10px; background: #f8f9fa; color: #666; }
+        td { padding: 10px; border-bottom: 1px solid #eee; }
+        .type-badge { padding: 2px 6px; border-radius: 4px; font-size: 0.75em; color: white; }
+        .bg-fuel { background: var(--accent); }
+        .bg-service { background: #e67e22; }
+        .bg-other { background: #95a5a6; }
+
+        /* Оповіщення про ТО */
+        .service-alert { background: #fff3cd; border-left: 4px solid #ffca2c; padding: 10px; margin-bottom: 15px; border-radius: 4px; font-size: 0.85em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h2>➕ Додати витрату</h2>
+        <div class="form-group">
+            <label>Дата</label>
+            <input type="date" id="date">
+        </div>
+        <div class="form-group">
+            <label>Категорія</label>
+            <select id="type" onchange="toggleInputs()">
+                <option value="fuel">⛽ Пальне</option>
+                <option value="service">🔧 Сервіс / Ремонт</option>
+                <option value="other">🧼 Інше</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Сума (грн)</label>
+            <input type="number" id="amount" inputmode="decimal" placeholder="0.00">
+        </div>
+        
+        <div id="fuelFields">
+            <div class="form-group">
+                <label>Одометр (км)</label>
+                <input type="number" id="odo" inputmode="numeric" placeholder="125000">
+            </div>
+            <div class="form-group">
+                <label>Літри</label>
+                <input type="number" id="liters" inputmode="decimal" placeholder="40">
+            </div>
+        </div>
+
+        <div id="serviceFields" style="display:none">
+            <div class="form-group">
+                <label>Опис</label>
+                <input type="text" id="desc" placeholder="Заміна фільтрів">
+            </div>
+        </div>
+        
+        <button class="btn" onclick="addRecord()">Зберегти</button>
+        <button class="btn btn-export" onclick="exportData()">Експорт в CSV</button>
+    </div>
+
+    <div class="card">
+        <h2>📊 Статистика</h2>
+        <div id="alerts"></div>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <span class="stat-label">Вартість 1 км</span>
+                <span class="stat-val" id="valKm">0.00 ₴</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Витрата / 100км</span>
+                <span class="stat-val" id="valLiters">0.0 л</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Витрати місяць</span>
+                <span class="stat-val" id="valMonth">0 ₴</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Всього рік</span>
+                <span class="stat-val" id="valYear">0 ₴</span>
+            </div>
+        </div>
+        
+        <canvas id="mainChart" height="120"></canvas>
+    </div>
+
+    <div class="card full-width">
+        <h2>📜 Історія</h2>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Тип</th>
+                        <th>Деталі</th>
+                        <th>грн</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="logTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('car_pwa_db')) || [];
+    let chart = null;
+
+    function toggleInputs() {
+        const isFuel = document.getElementById('type').value === 'fuel';
+        document.getElementById('fuelFields').style.display = isFuel ? 'block' : 'none';
+        document.getElementById('serviceFields').style.display = isFuel ? 'none' : 'block';
+    }
+
+    function addRecord() {
+        const record = {
+            id: Date.now(),
+            date: document.getElementById('date').value,
+            type: document.getElementById('type').value,
+            amount: parseFloat(document.getElementById('amount').value) || 0,
+            odo: parseFloat(document.getElementById('odo').value) || 0,
+            liters: parseFloat(document.getElementById('liters').value) || 0,
+            desc: document.getElementById('desc').value || ''
+        };
+
+        if(!record.date || record.amount <= 0) return alert("Перевірте дані");
+        
+        db.push(record);
+        save();
+    }
+
+    function deleteRecord(id) {
+        if(confirm('Видалити запис?')) {
+            db = db.filter(r => r.id !== id);
+            save();
+        }
+    }
+
+    function save() {
+        localStorage.setItem('car_pwa_db', JSON.stringify(db));
+        render();
+    }
+
+    function render() {
+        const list = document.getElementById('logTable');
+        list.innerHTML = '';
+        
+        const now = new Date();
+        let mTotal = 0, yTotal = 0;
+        
+        // Сортування
+        const sorted = [...db].sort((a,b) => new Date(b.date) - new Date(a.date));
+
+        sorted.forEach(r => {
+            const d = new Date(r.date);
+            if(d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) mTotal += r.amount;
+            if(d.getFullYear() === now.getFullYear()) yTotal += r.amount;
+
+            const info = r.type === 'fuel' ? `${r.liters}л (${r.odo})` : r.desc;
+            list.innerHTML += `
+                <tr>
+                    <td>${r.date.split('-').reverse().join('.')}</td>
+                    <td><span class="type-badge bg-${r.type}">${r.type}</span></td>
+                    <td>${info}</td>
+                    <td><b>${r.amount}</b></td>
+                    <td onclick="deleteRecord(${r.id})" style="color:red; cursor:pointer">✕</td>
+                </tr>`;
+        });
+
+        document.getElementById('valMonth').innerText = mTotal.toFixed(0) + ' ₴';
+        document.getElementById('valYear').innerText = yTotal.toFixed(0) + ' ₴';
+
+        calculateAdvancedStats();
+        updateChart(sorted);
+        checkService();
+    }
+
+    function calculateAdvancedStats() {
+        const fuel = db.filter(r => r.type === 'fuel').sort((a,b) => a.odo - b.odo);
+        if(fuel.length >= 2) {
+            const dist = fuel[fuel.length-1].odo - fuel[0].odo;
+            const money = fuel.slice(1).reduce((s, r) => s + r.amount, 0);
+            const ltrs = fuel.slice(1).reduce((s, r) => s + r.liters, 0);
+            if(dist > 0) {
+                document.getElementById('valKm').innerText = (money/dist).toFixed(2) + ' ₴/км';
+                document.getElementById('valLiters').innerText = ((ltrs/dist)*100).toFixed(1) + ' л';
+            }
+        }
+    }
+
+    function checkService() {
+        const alerts = document.getElementById('alerts');
+        alerts.innerHTML = '';
+        const fuel = db.filter(r => r.type === 'fuel').sort((a,b) => b.odo - a.odo);
+        if(fuel.length > 0) {
+            const lastOdo = fuel[0].odo;
+            const services = db.filter(r => r.desc.toLowerCase().includes('масл')).sort((a,b) => b.odo - a.odo);
+            if(services.length > 0) {
+                const diff = lastOdo - services[0].odo;
+                if(diff > 8000) alerts.innerHTML = `<div class="service-alert">⚠️ Пора міняти масло! (проїхано ${diff} км)</div>`;
+            }
+        }
+    }
+
+    function updateChart(data) {
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        const types = { fuel: 0, service: 0, other: 0 };
+        data.forEach(r => types[r.type] += r.amount);
+
+        if(chart) chart.destroy();
+        chart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Пальне', 'Сервіс', 'Інше'],
+                datasets: [{
+                    data: [types.fuel, types.service, types.other],
+                    backgroundColor: ['#3498db', '#e67e22', '#95a5a6']
+                }]
+            },
+            options: { plugins: { legend: { position: 'bottom' } } }
+        });
+    }
+
+    function exportData() {
+        let csv = "Дата,Тип,Сума,Одометр,Литри,Опис\n";
+        db.forEach(r => csv += `${r.date},${r.type},${r.amount},${r.odo},${r.liters},${r.desc}\n`);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "car_log.csv";
+        link.click();
+    }
+
+    // Реєстрація Service Worker для офлайну
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => console.log("Офлайн режим доступний після хостингу"));
+    }
+
+    document.getElementById('date').valueAsDate = new Date();
+    window.onload = render;
+</script>
+</body>
+</html>
